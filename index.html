@@ -212,9 +212,38 @@
                 background: #fbeae8;
             }
 
-            .composer {
+            .dock {
                 border-top: 1px solid var(--rule);
-                padding: 1rem 2rem 1.25rem;
+                background: var(--paper);
+            }
+            .try {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 0.4rem;
+                padding: 0.75rem 2rem 0;
+            }
+            .try-label {
+                font: 600 0.72rem var(--sans);
+                color: var(--muted);
+                text-transform: uppercase;
+                letter-spacing: 0.05em;
+                margin-right: 0.2rem;
+            }
+            .try button {
+                font: 500 0.8rem var(--sans);
+                color: var(--federal);
+                background: var(--federal-soft);
+                border: 1px solid transparent;
+                border-radius: 999px;
+                padding: 0.3rem 0.75rem;
+                cursor: pointer;
+            }
+            .try button:hover {
+                border-color: var(--federal);
+            }
+            .composer {
+                padding: 0.6rem 2rem 1.25rem;
                 display: flex;
                 gap: 0.75rem;
             }
@@ -426,6 +455,7 @@
                     padding: 1.25rem;
                 }
                 .masthead,
+                .try,
                 .composer {
                     padding-left: 1.25rem;
                     padding-right: 1.25rem;
@@ -433,10 +463,9 @@
                 .fine {
                     padding: 0 1.25rem 1rem;
                 }
-                .composer {
+                .dock {
                     position: sticky;
                     bottom: 0;
-                    background: var(--paper);
                 }
             }
             @media (prefers-reduced-motion: no-preference) {
@@ -472,7 +501,9 @@
 
                 <div id="messages" aria-live="polite"></div>
 
-                <div class="composer">
+                <div class="dock">
+                    <div class="try" id="try" aria-label="Example questions"></div>
+                    <div class="composer">
                     <label for="user-input" class="sr-only">Message</label>
                     <input
                         type="text"
@@ -481,6 +512,7 @@
                         autocomplete="off"
                     />
                     <button id="send-btn">Ask</button>
+                    </div>
                 </div>
                 <p class="fine">
                     Educational tool, not financial advice. Market rates are Freddie Mac survey averages via
@@ -924,6 +956,23 @@
                 userInput.focus();
             }
 
+            // The example questions stay above the input for the whole conversation, so they can be
+            // clicked one after another (the welcome cards disappear after the first message).
+            function renderTry() {
+                const row = document.getElementById("try");
+                row.appendChild(el("span", "try-label", "Try"));
+                for (const sample of SAMPLES) {
+                    const b = el("button", null, sample.tag);
+                    b.title = sample.text;
+                    b.addEventListener("click", () => {
+                        if (sendBtn.disabled) return; // ignore clicks while an answer is loading
+                        userInput.value = sample.text;
+                        send();
+                    });
+                    row.appendChild(b);
+                }
+            }
+
             sendBtn.addEventListener("click", send);
             newBtn.addEventListener("click", newConversation);
             userInput.addEventListener("keydown", (e) => {
@@ -931,6 +980,7 @@
             });
             showEmptyTape();
             showWelcome();
+            renderTry();
             userInput.focus();
         </script>
     </body>

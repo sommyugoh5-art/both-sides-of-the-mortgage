@@ -20,7 +20,7 @@ for the homeowner, then flips the screen to show what the investor holding the l
 Run these in order in one conversation (the agent remembers the loan between turns):
 
 1. `I owe $420,000 at 8.0% with 27 years left. Rates have come down. Should I refinance?`
-   Expected: calls `get_market_rates`, then `analyze_refinance` and `optimal_refi_threshold`;
+   Expected: calls `get_market_rates`, `analyze_refinance`, `optimal_refi_threshold` and `desk_view`;
    answers in plain English with the payment change, breakeven, and a refinance-now-or-wait call.
 2. `Closing costs would be about $6,000 and I might move in 5 years. At what rate does refinancing actually make sense?`
    Expected: reuses the loan from turn 1 (no re-asking), reruns the tools with the new costs
@@ -45,6 +45,12 @@ memory of the first.
 inflation 3%, original rate 6%, 25 years left, costs $2,000 + 1 point, tax rate 0),
 `optimal_refi_threshold` returns 99 / 108 / 124 / 166 bp for $1M / $500k / $250k / $100k
 loans, exactly matching the tax-rate-0% column of Table 2 in the paper.
+
+**Rates are read by the tools, not copied by the model.** `analyze_refinance`,
+`optimal_refi_threshold` and `desk_view` take an optional rate. If the user does not quote
+one, each tool reads the live FRED 30-year rate itself (from the cached `get_market_rates`
+result) and reports it as `new_rate_used_pct` / `market_rate_used_pct`. In testing, the model
+once passed a wrong rate between tool calls; reading it inside the tool removed that failure.
 
 **Error handling.** Every tool validates its inputs and returns
 `{"error": ..., "how_to_fix": ...}` instead of raising, e.g. a rate passed as `0.071`

@@ -323,6 +323,22 @@ def get_market_rates() -> str:
     return _cache["data"]
 
 
+def _live_mortgage_rate() -> tuple[float, str]:
+    """The latest FRED 30-year rate and its date, for tools whose rate argument was omitted.
+
+    Reads the cached get_market_rates() result, so the model never has to copy the rate
+    from one tool call into the next. (In testing, Gemini once passed 6.64% to the math
+    tools while the live-rates card said 7.28%; reading the rate here removes that failure.)
+    """
+    data = json.loads(get_market_rates())
+    if "error" in data:
+        raise ToolInputError(
+            f"No rate was given and live rates are unavailable ({data['error']}) "
+            "Ask the user for the rate they were quoted and pass it in."
+        )
+    return data["mortgage_30yr_pct"], data["as_of"]
+
+
 # ---------------------------------------------------------------------------
 # Tool 2: analyze_refinance (homeowner lens)
 # ---------------------------------------------------------------------------
@@ -332,18 +348,23 @@ def analyze_refinance(
     balance: float,
     current_rate: float,
     years_remaining: float,
-    new_rate: float,
+    new_rate: float | None = None,
     closing_costs: float | None = None,
     new_term_years: float = 30,
     years_in_home: float | None = None,
 ) -> str:
     """Compare keeping the current loan against refinancing into a new one."""
     B = _balance(balance)
+    assumptions = []
+    if new_rate is None:
+        # No quoted rate: use today's live 30-year rate, read here rather than copied by the model.
+        new_rate, as_of = _live_mortgage_rate()
+        assumptions.append(f"new rate not given, so the live FRED 30-year rate of {new_rate}% "
+                           f"(week of {as_of}) was used")
     r_old, r_new = _rate("current_rate", current_rate), _rate("new_rate", new_rate)
     n_old = round(_years("years_remaining", years_remaining) * 12)
     n_new = round(_years("new_term_years", new_term_years) * 12)
 
-    assumptions = []
     if closing_costs is None:
         costs = 0.02 * B
         assumptions.append(f"closing costs assumed at 2% of the balance (${costs:,.0f}); refinance "
@@ -373,6 +394,7 @@ def analyze_refinance(
     net_benefit = payments_saved + balance_gap - costs
 
     result = {
+        "new_rate_used_pct": r_new,
         "current_monthly_payment": round(pay_old, 2),
         "new_monthly_payment": round(pay_new, 2),
         "monthly_payment_change": round(-monthly_saving, 2),
@@ -497,6 +519,13 @@ def optimal_refi_threshold(
             "tax rate 0 assumes no mortgage-interest deduction (standard deduction)",
         ],
     }
+    if market_rate is None:
+        try:
+            market_rate, as_of = _live_mortgage_rate()
+            result["assumptions"].append(f"market rate not given, so the live FRED 30-year rate of "
+                                         f"{market_rate}% (week of {as_of}) was used for the decision")
+        except ToolInputError:
+            pass  # no live rate available: still return the threshold, just without a decision
     if market_rate is not None:
         mkt = _rate("market_rate", market_rate)
         gap_bp = round((i_pct - mkt) * 100)
@@ -537,13 +566,17 @@ def s_curve_cpr(incentive_bp: float) -> float:
 
 def desk_view(
     current_rate: float,
-    market_rate: float,
+    market_rate: float | None = None,
     years_remaining: float = 30,
     balance: float | None = None,
     loan_age_months: float | None = None,
 ) -> str:
     """How an MBS investor sees this loan: speed, life, price sensitivity, and convexity."""
     note = _rate("current_rate", current_rate)
+    live_note = None
+    if market_rate is None:
+        market_rate, as_of = _live_mortgage_rate()
+        live_note = f"market rate not given, so the live FRED 30-year rate of {market_rate}% (week of {as_of}) was used"
     mkt = _rate("market_rate", market_rate)
     n = round(_years("years_remaining", years_remaining) * 12)
     B = 100.0 if balance is None else _balance(balance)
@@ -594,6 +627,7 @@ def desk_view(
     bond_dur, bond_cvx = eff(bond_prices)
 
     result = {
+        "market_rate_used_pct": mkt,
         "refi_incentive_bp": round(incentive),
         "moneyness": moneyness,
         "projected_cpr_pct": round(cpr, 1),
@@ -619,6 +653,8 @@ def desk_view(
             "constant CPR within each scenario",
         ],
     }
+    if live_note:
+        result["assumptions"].append(live_note)
     if balance is not None:
         result["expected_principal_prepaid_next_12m"] = round(B * cpr / 100, 0)
     return json.dumps(result)
@@ -667,15 +703,16 @@ TOOLS = [
                     "current_rate": _CUR,
                     "years_remaining": _YRS,
                     "new_rate": {"type": "number",
-                                 "description": "Refinance rate in percent, e.g. 6.1. Use the "
-                                                "user's quote, else the 30yr rate from get_market_rates."},
+                                 "description": "Refinance rate in percent, e.g. 6.1. Pass it ONLY if the user "
+                                                "quoted one. Otherwise omit it and the tool uses the live "
+                                                "FRED 30-year rate itself."},
                     "closing_costs": _COSTS,
                     "new_term_years": {"type": "number",
                                        "description": "Term of the new loan in years. Default 30; use 15 for a 15-year refinance."},
                     "years_in_home": {"type": "number",
                                       "description": "How many more years they expect to keep the home or loan, e.g. 5."},
                 },
-                "required": ["balance", "current_rate", "years_remaining", "new_rate"],
+                "required": ["balance", "current_rate", "years_remaining"],
             },
         },
     },
@@ -700,8 +737,9 @@ TOOLS = [
                     "years_in_home": {"type": "number",
                                       "description": "Expected years before moving or paying off. Default 10."},
                     "market_rate": {"type": "number",
-                                    "description": "Rate available today in percent, for the decision. "
-                                                   "Use the user's quote or get_market_rates."},
+                                    "description": "Rate available today in percent, for the decision. Pass it ONLY "
+                                                   "if the user quoted one. Otherwise omit it and the tool "
+                                                   "uses the live FRED 30-year rate itself."},
                     "marginal_tax_rate": {"type": "number",
                                           "description": "Percent. Default 0 (standard deduction). Only set if the user itemizes."},
                     "inflation": {"type": "number", "description": "Expected inflation in percent. Default 3."},
@@ -730,13 +768,15 @@ TOOLS = [
                 "properties": {
                     "current_rate": _CUR,
                     "market_rate": {"type": "number",
-                                    "description": "Today's market mortgage rate in percent. Use get_market_rates if unknown."},
+                                    "description": "Today's market mortgage rate in percent. Pass it ONLY if the "
+                                                   "user quoted one. Otherwise omit it and the tool uses the "
+                                                   "live FRED 30-year rate itself."},
                     "years_remaining": _YRS,
                     "balance": _BAL,
                     "loan_age_months": {"type": "number",
                                         "description": "Months since the loan was taken out, for the PSA conversion. Omit if unknown."},
                 },
-                "required": ["current_rate", "market_rate"],
+                "required": ["current_rate"],
             },
         },
     },

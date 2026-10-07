@@ -1,0 +1,937 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Both Sides of the Mortgage</title>
+        <!-- Public Sans (the US government's typeface) for the homeowner side,
+             IBM Plex Mono for the trading-desk side. Fallbacks keep it readable offline. -->
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600;700;800&display=swap"
+            rel="stylesheet"
+        />
+        <style>
+            /* ---------- Design tokens ---------- */
+            :root {
+                /* Homeowner side: plain, official, light */
+                --paper: #ffffff;
+                --ink: #1c2733;
+                --muted: #5c6b7a;
+                --rule: #dce1e6;
+                --federal: #1a4480;
+                --federal-soft: #e8eef7;
+                /* Desk side: a trading screen */
+                --screen: #1f2328;
+                --screen-2: #2a2f36;
+                --screen-ink: #e6edf3;
+                --screen-dim: #8b949e;
+                --amber: #f0b429;
+                --up: #56d364;
+                --down: #ff7b72;
+
+                --sans: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+                --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+            }
+            * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+            }
+            html,
+            body {
+                height: 100%;
+            }
+            body {
+                font-family: var(--sans);
+                color: var(--ink);
+                background: var(--paper);
+                font-size: 16px;
+                line-height: 1.5;
+            }
+            :focus-visible {
+                outline: 3px solid var(--amber);
+                outline-offset: 2px;
+            }
+            .sr-only {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip: rect(0 0 0 0);
+                white-space: nowrap;
+            }
+
+            /* ---------- Layout: two halves of one screen ---------- */
+            .app {
+                display: grid;
+                grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+                height: 100vh;
+            }
+            .side {
+                display: flex;
+                flex-direction: column;
+                min-height: 0;
+            }
+            .yours {
+                background: var(--paper);
+            }
+            .desk {
+                background: var(--screen);
+                color: var(--screen-ink);
+            }
+
+            /* ---------- Homeowner side ---------- */
+            .masthead {
+                padding: 1.75rem 2rem 1.25rem;
+                border-bottom: 1px solid var(--rule);
+                display: flex;
+                justify-content: space-between;
+                gap: 1rem;
+                align-items: flex-start;
+            }
+            .masthead h1 {
+                font-size: 1.75rem;
+                font-weight: 800;
+                letter-spacing: -0.02em;
+                line-height: 1.1;
+            }
+            .masthead p {
+                color: var(--muted);
+                margin-top: 0.4rem;
+                max-width: 52ch;
+            }
+            .ghost {
+                font: 500 0.875rem var(--sans);
+                color: var(--federal);
+                background: none;
+                border: 1px solid var(--rule);
+                border-radius: 6px;
+                padding: 0.5rem 0.8rem;
+                cursor: pointer;
+                white-space: nowrap;
+            }
+            .ghost:hover {
+                background: var(--federal-soft);
+            }
+
+            #messages {
+                flex: 1;
+                overflow-y: auto;
+                padding: 1.5rem 2rem;
+                display: flex;
+                flex-direction: column;
+                gap: 1.25rem;
+            }
+            .welcome h2 {
+                font-size: 1.15rem;
+                font-weight: 700;
+                margin-bottom: 0.5rem;
+            }
+            .welcome p {
+                color: var(--muted);
+                max-width: 60ch;
+                margin-bottom: 0.75rem;
+            }
+            .welcome .needs {
+                color: var(--ink);
+            }
+            .samples {
+                display: flex;
+                flex-direction: column;
+                gap: 0.5rem;
+                margin-top: 1rem;
+                max-width: 62ch;
+            }
+            .sample {
+                text-align: left;
+                font: 400 0.95rem/1.4 var(--sans);
+                color: var(--ink);
+                background: var(--federal-soft);
+                border: 1px solid transparent;
+                border-left: 4px solid var(--federal);
+                border-radius: 4px;
+                padding: 0.7rem 0.9rem;
+                cursor: pointer;
+            }
+            .sample:hover {
+                border-color: var(--federal);
+            }
+            .sample small {
+                display: block;
+                color: var(--muted);
+                font-size: 0.8rem;
+                margin-bottom: 0.15rem;
+            }
+
+            .msg {
+                max-width: 64ch;
+            }
+            .msg.user {
+                align-self: flex-end;
+                background: var(--federal);
+                color: #fff;
+                padding: 0.65rem 0.95rem;
+                border-radius: 14px 14px 4px 14px;
+            }
+            .msg.agent .body p + p,
+            .msg.agent .body p + ul,
+            .msg.agent .body ul + p {
+                margin-top: 0.6rem;
+            }
+            .msg.agent .body ul {
+                padding-left: 1.2rem;
+            }
+            .msg.agent .body li + li {
+                margin-top: 0.2rem;
+            }
+            .msg.agent.pending .body {
+                color: var(--muted);
+            }
+            .msg.agent.failed .body {
+                color: #a12a1f;
+            }
+            .used {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.35rem;
+                margin-top: 0.6rem;
+            }
+            .chip {
+                font: 500 0.75rem var(--mono);
+                color: var(--federal);
+                background: var(--federal-soft);
+                border: none;
+                border-radius: 999px;
+                padding: 0.2rem 0.6rem;
+                cursor: pointer;
+            }
+            .chip.err {
+                color: #a12a1f;
+                background: #fbeae8;
+            }
+
+            .composer {
+                border-top: 1px solid var(--rule);
+                padding: 1rem 2rem 1.25rem;
+                display: flex;
+                gap: 0.75rem;
+            }
+            #user-input {
+                flex: 1;
+                min-width: 0;
+                font: 400 1rem var(--sans);
+                padding: 0.75rem 0.9rem;
+                border: 1px solid var(--rule);
+                border-radius: 8px;
+                color: var(--ink);
+            }
+            #user-input:focus {
+                border-color: var(--federal);
+                outline: none;
+                box-shadow: 0 0 0 3px var(--federal-soft);
+            }
+            #send-btn {
+                font: 600 0.95rem var(--sans);
+                background: var(--federal);
+                color: #fff;
+                border: none;
+                border-radius: 8px;
+                padding: 0 1.25rem;
+                cursor: pointer;
+            }
+            #send-btn:disabled {
+                opacity: 0.45;
+                cursor: default;
+            }
+            .fine {
+                padding: 0 2rem 1rem;
+                font-size: 0.75rem;
+                color: var(--muted);
+            }
+
+            /* ---------- Desk side ---------- */
+            .desk-head {
+                padding: 1.75rem 1.75rem 1rem;
+                border-bottom: 1px solid var(--screen-2);
+            }
+            .desk-head h2 {
+                font: 600 1rem var(--mono);
+                color: var(--amber);
+            }
+            .desk-head p {
+                font-size: 0.85rem;
+                color: var(--screen-dim);
+                margin-top: 0.3rem;
+                max-width: 56ch;
+            }
+            #tape {
+                flex: 1;
+                overflow-y: auto;
+                padding: 1.25rem 1.75rem 2rem;
+                display: flex;
+                flex-direction: column;
+                gap: 1rem;
+            }
+            .empty-tape {
+                font: 400 0.85rem/1.6 var(--mono);
+                color: var(--screen-dim);
+                border: 1px dashed #3a4048;
+                border-radius: 6px;
+                padding: 1rem;
+            }
+            .card {
+                background: var(--screen-2);
+                border-radius: 6px;
+                padding: 0.9rem 1rem 0.8rem;
+                font-family: var(--mono);
+                font-size: 0.82rem;
+                border-left: 3px solid var(--screen-dim);
+                scroll-margin-top: 1rem;
+            }
+            .card.lens-yours {
+                border-left-color: #7fa7e0;
+            }
+            .card.lens-desk {
+                border-left-color: var(--amber);
+            }
+            .card.lens-market {
+                border-left-color: var(--up);
+            }
+            .card.error {
+                border-left-color: var(--down);
+            }
+            .card.flash {
+                outline: 2px solid var(--amber);
+            }
+            .card-top {
+                display: flex;
+                justify-content: space-between;
+                gap: 0.75rem;
+                align-items: baseline;
+                margin-bottom: 0.6rem;
+            }
+            .card-name {
+                font-weight: 600;
+                color: var(--screen-ink);
+            }
+            .lens {
+                font-size: 0.72rem;
+                color: var(--screen-dim);
+                white-space: nowrap;
+            }
+            .headline {
+                font-size: 1.5rem;
+                font-weight: 600;
+                color: var(--amber);
+                line-height: 1.2;
+            }
+            .headline-sub {
+                color: var(--screen-dim);
+                margin: 0.15rem 0 0.6rem;
+            }
+            .kv {
+                display: grid;
+                grid-template-columns: max-content 1fr;
+                gap: 0.2rem 1rem;
+            }
+            .kv dt {
+                color: var(--screen-dim);
+            }
+            .kv dd {
+                text-align: right;
+                font-variant-numeric: tabular-nums;
+            }
+            .pos {
+                color: var(--up);
+            }
+            .neg {
+                color: var(--down);
+            }
+            .verdict {
+                margin-top: 0.6rem;
+                padding-top: 0.6rem;
+                border-top: 1px solid #3a4048;
+                color: var(--screen-ink);
+                font-family: var(--sans);
+                font-size: 0.85rem;
+            }
+            table.scen {
+                width: 100%;
+                border-collapse: collapse;
+                margin-top: 0.7rem;
+                font-variant-numeric: tabular-nums;
+            }
+            table.scen th {
+                text-align: right;
+                font-weight: 500;
+                color: var(--screen-dim);
+                padding: 0.15rem 0;
+                border-bottom: 1px solid #3a4048;
+            }
+            table.scen td {
+                text-align: right;
+                padding: 0.2rem 0;
+            }
+            table.scen th:first-child,
+            table.scen td:first-child {
+                text-align: left;
+            }
+            .curve {
+                margin-top: 0.8rem;
+            }
+            .curve svg {
+                width: 100%;
+                max-width: 480px;
+                height: auto;
+                display: block;
+            }
+            .curve figcaption {
+                color: var(--screen-dim);
+                font-size: 0.72rem;
+                margin-top: 0.2rem;
+            }
+            details {
+                margin-top: 0.7rem;
+            }
+            summary {
+                cursor: pointer;
+                color: var(--screen-dim);
+                font-size: 0.75rem;
+            }
+            details pre {
+                margin-top: 0.4rem;
+                white-space: pre-wrap;
+                word-break: break-word;
+                font-size: 0.72rem;
+                color: #c9d1d9;
+                max-height: 18rem;
+                overflow: auto;
+            }
+
+            /* ---------- Small screens: stack the two sides ---------- */
+            @media (max-width: 880px) {
+                .app {
+                    grid-template-columns: 1fr;
+                    height: auto;
+                }
+                .yours {
+                    min-height: 100vh;
+                }
+                .masthead {
+                    flex-direction: column;
+                }
+                #messages {
+                    padding: 1.25rem;
+                }
+                .masthead,
+                .composer {
+                    padding-left: 1.25rem;
+                    padding-right: 1.25rem;
+                }
+                .fine {
+                    padding: 0 1.25rem 1rem;
+                }
+                .composer {
+                    position: sticky;
+                    bottom: 0;
+                    background: var(--paper);
+                }
+            }
+            @media (prefers-reduced-motion: no-preference) {
+                .card.new {
+                    animation: arrive 0.35s ease-out;
+                }
+                @keyframes arrive {
+                    from {
+                        transform: translateY(6px);
+                        opacity: 0;
+                    }
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <div class="app">
+            <!-- ===== Left: the homeowner's conversation ===== -->
+            <main class="side yours">
+                <header class="masthead">
+                    <div>
+                        <h1>Both Sides of the Mortgage</h1>
+                        <p>
+                            Your fixed-rate mortgage comes with a free option to refinance. Wall Street
+                            prices that option every day. This agent prices it for you, then shows you how
+                            the investor who owns your loan sees it.
+                        </p>
+                    </div>
+                    <button class="ghost" id="new-btn" title="Forget this conversation and start over">
+                        New conversation
+                    </button>
+                </header>
+
+                <div id="messages" aria-live="polite"></div>
+
+                <div class="composer">
+                    <label for="user-input" class="sr-only">Message</label>
+                    <input
+                        type="text"
+                        id="user-input"
+                        placeholder="e.g. I owe $420k at 8.0% with 27 years left. Should I refinance?"
+                        autocomplete="off"
+                    />
+                    <button id="send-btn">Ask</button>
+                </div>
+                <p class="fine">
+                    Educational tool, not financial advice. Market rates are Freddie Mac survey averages via
+                    FRED; your lender's Loan Estimate has your real rate and costs.
+                </p>
+            </main>
+
+            <!-- ===== Right: every tool call, rendered like a desk screen ===== -->
+            <aside class="side desk" aria-label="Calculations">
+                <div class="desk-head">
+                    <h2>The math behind each answer</h2>
+                    <p>
+                        Every tool the agent runs shows up here with its inputs and results. Blue edge: your
+                        side. Amber edge: the MBS desk's side. Green edge: live market data.
+                    </p>
+                </div>
+                <div id="tape"></div>
+            </aside>
+        </div>
+
+        <script>
+            // ------------------------------------------------------------------
+            // State and element handles
+            // ------------------------------------------------------------------
+            const messages = document.getElementById("messages");
+            const tape = document.getElementById("tape");
+            const userInput = document.getElementById("user-input");
+            const sendBtn = document.getElementById("send-btn");
+            const newBtn = document.getElementById("new-btn");
+            let sessionId = null; // assigned by the server on the first /chat reply
+            let cardCount = 0;
+
+            // Which "side" each tool belongs to, and a human-readable name.
+            const TOOL_META = {
+                get_market_rates: { lens: "market", label: "Live market rates" },
+                analyze_refinance: { lens: "yours", label: "Refinance math" },
+                optimal_refi_threshold: { lens: "yours", label: "Optimal refinance rule" },
+                desk_view: { lens: "desk", label: "The desk's view" },
+            };
+            const LENS_TEXT = { market: "market data", yours: "your side", desk: "desk side" };
+
+            const SAMPLES = [
+                {
+                    tag: "Should I refinance?",
+                    text: "I owe $420,000 at 8.0% with 27 years left. Rates have come down. Should I refinance?",
+                },
+                {
+                    tag: "When is the right time?",
+                    text: "Closing costs would be about $6,000 and I might move in 5 years. At what rate does refinancing actually make sense?",
+                },
+                {
+                    tag: "The other side",
+                    text: "How would an MBS trader look at my loan?",
+                },
+            ];
+
+            // ------------------------------------------------------------------
+            // Small helpers
+            // ------------------------------------------------------------------
+            function el(tag, cls, text) {
+                const e = document.createElement(tag);
+                if (cls) e.className = cls;
+                if (text !== undefined) e.textContent = text;
+                return e;
+            }
+            function escapeHtml(s) {
+                return s.replace(
+                    /[&<>"']/g,
+                    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+                );
+            }
+            const money = (v) =>
+                v === null || v === undefined
+                    ? "n/a"
+                    : (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
+            const pct = (v, d = 2) => (v === null || v === undefined ? "n/a" : Number(v).toFixed(d) + "%");
+            const signed = (v, unit = "") => (v > 0 ? "+" : "") + v + unit;
+
+            // Render the model's light markdown (paragraphs, "- " bullets, **bold**) safely:
+            // escape everything first, then add back only the few tags we allow.
+            function renderMarkdown(text) {
+                const lines = escapeHtml(text).split("\n");
+                let html = "";
+                let inList = false;
+                let para = [];
+                const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+                const flush = () => {
+                    if (para.length) html += "<p>" + inline(para.join(" ")) + "</p>";
+                    para = [];
+                };
+                for (const raw of lines) {
+                    const line = raw.trim();
+                    const bullet = line.match(/^[-*•]\s+(.*)/);
+                    if (bullet) {
+                        flush();
+                        if (!inList) {
+                            html += "<ul>";
+                            inList = true;
+                        }
+                        html += "<li>" + inline(bullet[1]) + "</li>";
+                    } else {
+                        if (inList) {
+                            html += "</ul>";
+                            inList = false;
+                        }
+                        if (line === "") flush();
+                        else para.push(line);
+                    }
+                }
+                flush();
+                if (inList) html += "</ul>";
+                return html;
+            }
+
+            // ------------------------------------------------------------------
+            // Chat column
+            // ------------------------------------------------------------------
+            function showWelcome() {
+                const w = el("div", "welcome");
+                w.appendChild(el("h2", null, "Ask about your mortgage"));
+                w.appendChild(
+                    el(
+                        "p",
+                        "needs",
+                        "Tell me your remaining balance, your interest rate, and how many years are left. " +
+                            "Closing costs and how long you'll stay are optional but make the answer sharper.",
+                    ),
+                );
+                w.appendChild(
+                    el(
+                        "p",
+                        null,
+                        "I'll check today's rates, run the refinance math, apply an optimal-timing rule from " +
+                            "economics research, and show what your loan looks like to a bond trader.",
+                    ),
+                );
+                const list = el("div", "samples");
+                for (const s of SAMPLES) {
+                    const b = el("button", "sample");
+                    b.appendChild(el("small", null, s.tag));
+                    b.appendChild(document.createTextNode(s.text));
+                    b.addEventListener("click", () => {
+                        userInput.value = s.text;
+                        send();
+                    });
+                    list.appendChild(b);
+                }
+                w.appendChild(list);
+                messages.appendChild(w);
+            }
+
+            function showEmptyTape() {
+                tape.innerHTML = "";
+                const box = el(
+                    "div",
+                    "empty-tape",
+                    "No calculations yet. Ask a question on the left and each tool the agent runs will " +
+                        "appear here: live rates, your refinance math, the optimal rule, and the desk view.",
+                );
+                box.id = "empty-tape";
+                tape.appendChild(box);
+            }
+
+            function addUser(text) {
+                messages.appendChild(el("div", "msg user", text));
+                messages.scrollTop = messages.scrollHeight;
+            }
+            function addAgentPending() {
+                const div = el("div", "msg agent pending");
+                div.appendChild(el("div", "body", "Checking the numbers…"));
+                messages.appendChild(div);
+                messages.scrollTop = messages.scrollHeight;
+                return div;
+            }
+
+            // ------------------------------------------------------------------
+            // Desk column: one card per tool call
+            // ------------------------------------------------------------------
+            function kv(pairs) {
+                const dl = el("dl", "kv");
+                for (const [k, v, cls] of pairs) {
+                    dl.appendChild(el("dt", null, k));
+                    dl.appendChild(el("dd", cls || null, v));
+                }
+                return dl;
+            }
+
+            // Draw the prepayment S-curve with this loan's position marked.
+            function sCurve(points, incentive, cpr) {
+                const W = 440, H = 190;
+                const pad = { l: 34, r: 10, t: 16, b: 24 };
+                const xs = points.map((p) => p[0]);
+                const x0 = Math.min(...xs), x1 = Math.max(...xs);
+                const yMax = 70;
+                const X = (bp) => pad.l + ((Math.min(Math.max(bp, x0), x1) - x0) / (x1 - x0)) * (W - pad.l - pad.r);
+                const Y = (c) => H - pad.b - (c / yMax) * (H - pad.t - pad.b);
+                const path = points
+                    .map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1))
+                    .join(" ");
+                let grid = "";
+                for (const c of [0, 20, 40, 60]) {
+                    grid +=
+                        `<line x1="${pad.l}" x2="${W - pad.r}" y1="${Y(c)}" y2="${Y(c)}" stroke="#3a4048" stroke-width="1"/>` +
+                        `<text x="${pad.l - 6}" y="${Y(c) + 3}" text-anchor="end" fill="#8b949e" font-size="11">${c}</text>`;
+                }
+                for (const bp of [-200, -100, 0, 100, 200, 300]) {
+                    grid += `<text x="${X(bp)}" y="${H - 8}" text-anchor="middle" fill="#8b949e" font-size="11">${bp > 0 ? "+" : ""}${bp}</text>`;
+                }
+                const zero = `<line x1="${X(0)}" x2="${X(0)}" y1="${pad.t}" y2="${H - pad.b}" stroke="#545d68" stroke-dasharray="3 3"/>`;
+                // Keep the label inside the chart even when the loan sits at an edge.
+                const lx = Math.min(Math.max(X(incentive), pad.l + 24), W - pad.r - 24);
+                const dot =
+                    `<circle cx="${X(incentive)}" cy="${Y(cpr)}" r="5" fill="#f0b429" stroke="#1f2328" stroke-width="2"/>` +
+                    `<text x="${lx}" y="${Y(cpr) - 9}" text-anchor="middle" fill="#f0b429" font-size="12" font-weight="600">your loan</text>`;
+                const fig = el("figure", "curve");
+                fig.innerHTML =
+                    `<svg viewBox="0 0 ${W} ${H}" role="img" font-family="IBM Plex Mono, monospace" ` +
+                    `aria-label="Prepayment S-curve; this loan prepays at ${cpr}% CPR with a ${incentive}bp refinance incentive">` +
+                    grid + zero + `<path d="${path}" fill="none" stroke="#e6edf3" stroke-width="2"/>` + dot + `</svg>`;
+                fig.appendChild(
+                    el("figcaption", null, "Yearly prepayment speed (CPR %, up) vs. how far the loan's rate is above today's (bp, across)"),
+                );
+                return fig;
+            }
+
+            // Tool-specific summaries. Each returns a DOM node for the card body.
+            const RENDER = {
+                get_market_rates(r) {
+                    const box = el("div");
+                    box.appendChild(el("div", "headline", pct(r.mortgage_30yr_pct)));
+                    box.appendChild(el("div", "headline-sub", `30-year fixed, week of ${r.as_of}`));
+                    const yr = r.mortgage_30yr_one_year_ago_pct;
+                    box.appendChild(
+                        kv([
+                            ["15-year fixed", pct(r.mortgage_15yr_pct)],
+                            ["10-year Treasury", pct(r.treasury_10yr_pct)],
+                            ["Mortgage spread", r.mortgage_minus_treasury_spread_bp + " bp"],
+                            ["52-week range", `${pct(r.mortgage_30yr_52wk_low_pct)} to ${pct(r.mortgage_30yr_52wk_high_pct)}`],
+                            ["A year ago", yr == null ? "n/a" : pct(yr)],
+                        ]),
+                    );
+                    return box;
+                },
+                analyze_refinance(r) {
+                    const box = el("div");
+                    box.appendChild(el("div", "headline", money(r.net_benefit_over_stay)));
+                    box.appendChild(el("div", "headline-sub", `net over ${r.years_in_home_used} years if you refinance`));
+                    const chg = r.monthly_payment_change;
+                    box.appendChild(
+                        kv([
+                            ["Payment now", money(r.current_monthly_payment) + "/mo"],
+                            ["Payment after", money(r.new_monthly_payment) + "/mo"],
+                            ["Change", (chg > 0 ? "+" : "") + money(chg) + "/mo", chg < 0 ? "pos" : "neg"],
+                            ["Breakeven", r.breakeven_months == null ? "never" : r.breakeven_months + " months"],
+                            ["Closing costs", money(r.closing_costs_used)],
+                        ]),
+                    );
+                    box.appendChild(el("div", "verdict", r.verdict.charAt(0).toUpperCase() + r.verdict.slice(1) + "."));
+                    return box;
+                },
+                optimal_refi_threshold(r) {
+                    const box = el("div");
+                    box.appendChild(el("div", "headline", r.optimal_threshold_bp + " bp"));
+                    box.appendChild(
+                        el(
+                            "div",
+                            "headline-sub",
+                            `rates must fall this far before refinancing is optimal: at ${pct(r.refinance_when_market_rate_at_or_below_pct)} or below`,
+                        ),
+                    );
+                    const rows = [
+                        ["Naive breakeven rule", r.naive_breakeven_rule_bp + " bp"],
+                        ["Value of waiting", r.option_value_of_waiting_bp + " bp"],
+                        ["Square-root approx.", r.square_root_rule_approx_bp + " bp"],
+                    ];
+                    if (r.current_rate_gap_bp !== undefined) rows.unshift(["Rates are down", r.current_rate_gap_bp + " bp"]);
+                    box.appendChild(kv(rows));
+                    if (r.decision) box.appendChild(el("div", "verdict", r.decision));
+                    return box;
+                },
+                desk_view(r) {
+                    const box = el("div");
+                    box.appendChild(el("div", "headline", r.projected_cpr_pct + "% CPR"));
+                    box.appendChild(
+                        el("div", "headline-sub", `${signed(r.refi_incentive_bp, " bp")} incentive, ${r.moneyness.split(":")[0]}`),
+                    );
+                    const nb = r.same_loan_without_prepayment;
+                    box.appendChild(
+                        kv([
+                            ["PSA", String(r.projected_psa)],
+                            ["Effective duration", r.effective_duration_years + " yrs"],
+                            ["Effective convexity", String(r.effective_convexity), r.negative_convexity ? "neg" : "pos"],
+                            ["Same loan, no prepay", `dur ${nb.effective_duration_years} / cvx ${nb.effective_convexity}`],
+                        ]),
+                    );
+                    const t = el("table", "scen");
+                    t.innerHTML = "<thead><tr><th>Rates</th><th>CPR</th><th>WAL</th><th>Price</th></tr></thead>";
+                    const tb = el("tbody");
+                    for (const s of r.scenarios) {
+                        const tr = el("tr");
+                        const label = s.rate_shock_bp === 0 ? "today" : signed(s.rate_shock_bp, " bp");
+                        for (const v of [label, s.cpr_pct + "%", s.wal_years + "y", s.price_per_100.toFixed(2)]) {
+                            tr.appendChild(el("td", null, v));
+                        }
+                        tb.appendChild(tr);
+                    }
+                    t.appendChild(tb);
+                    box.appendChild(t);
+                    box.appendChild(sCurve(r.s_curve, r.refi_incentive_bp, r.projected_cpr_pct));
+                    const [up, down] = r.mbs_price_change_rally_vs_selloff;
+                    box.appendChild(
+                        el(
+                            "div",
+                            "verdict",
+                            `If rates fall 100bp this loan gains ${up.toFixed(2)} points; if they rise 100bp it loses ${Math.abs(down).toFixed(2)}. ` +
+                                (r.negative_convexity
+                                    ? "Upside capped, downside not: negative convexity."
+                                    : "Little refinance pressure here, so it behaves like an ordinary bond."),
+                        ),
+                    );
+                    return box;
+                },
+            };
+
+            function addCard(call) {
+                document.getElementById("empty-tape")?.remove();
+                const meta = TOOL_META[call.name] || { lens: "yours", label: call.name };
+                let result;
+                try {
+                    result = JSON.parse(call.result);
+                } catch {
+                    result = { raw: call.result };
+                }
+                const isErr = Boolean(result && result.error);
+
+                const card = el("section", `card new lens-${meta.lens}` + (isErr ? " error" : ""));
+                card.id = "call-" + ++cardCount;
+                const top = el("div", "card-top");
+                top.appendChild(el("span", "card-name", meta.label));
+                top.appendChild(el("span", "lens", (isErr ? "error, " : "") + LENS_TEXT[meta.lens]));
+                card.appendChild(top);
+
+                if (isErr) {
+                    card.appendChild(el("div", "verdict", result.error));
+                    if (result.how_to_fix) card.appendChild(el("div", "headline-sub", result.how_to_fix));
+                } else if (RENDER[call.name]) {
+                    try {
+                        card.appendChild(RENDER[call.name](result));
+                    } catch {
+                        card.appendChild(el("div", "headline-sub", "See the raw result below."));
+                    }
+                }
+
+                // Always expose the exact call: function name, arguments, and full result.
+                const d = el("details");
+                d.appendChild(el("summary", null, "Raw call and result"));
+                d.appendChild(
+                    el("pre", null, `${call.name}(${JSON.stringify(call.args, null, 2)})\n\n→ ${JSON.stringify(result, null, 2)}`),
+                );
+                card.appendChild(d);
+
+                tape.appendChild(card);
+                return { id: card.id, name: call.name, isErr };
+            }
+
+            // ------------------------------------------------------------------
+            // Talking to the backend
+            // ------------------------------------------------------------------
+            async function send() {
+                const text = userInput.value.trim();
+                if (!text || sendBtn.disabled) return;
+                document.querySelector(".welcome")?.remove();
+
+                userInput.value = "";
+                sendBtn.disabled = true;
+                addUser(text);
+                const pending = addAgentPending();
+
+                try {
+                    const res = await fetch("/chat", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ message: text, session_id: sessionId }),
+                    });
+                    let data;
+                    try {
+                        data = await res.json();
+                    } catch {
+                        throw new Error("The server sent back something unexpected. If you were signed out, reload the page.");
+                    }
+                    if (!res.ok) throw new Error(data.detail ? JSON.stringify(data.detail) : `Server error ${res.status}`);
+                    sessionId = data.session_id;
+
+                    // Desk column: one card per tool call. Chat column: chips that jump to them.
+                    const placed = (data.tool_calls || []).map(addCard);
+                    pending.querySelector(".body").innerHTML = renderMarkdown(data.response || "");
+                    pending.classList.remove("pending");
+                    if ((data.response || "").startsWith("Model call failed")) pending.classList.add("failed");
+
+                    if (placed.length) {
+                        const used = el("div", "used");
+                        for (const p of placed) {
+                            const chip = el("button", "chip" + (p.isErr ? " err" : ""), p.name);
+                            chip.title = "Show this calculation";
+                            chip.addEventListener("click", () => {
+                                const card = document.getElementById(p.id);
+                                card.scrollIntoView({ behavior: "smooth", block: "start" });
+                                card.classList.add("flash");
+                                setTimeout(() => card.classList.remove("flash"), 1200);
+                            });
+                            used.appendChild(chip);
+                        }
+                        pending.appendChild(used);
+                        // On wide screens bring the first new card into view (no effect when stacked).
+                        if (window.innerWidth > 880) {
+                            document.getElementById(placed[0].id).scrollIntoView({ behavior: "smooth", block: "start" });
+                        }
+                    }
+                } catch (e) {
+                    pending.querySelector(".body").textContent = "Error: " + e.message;
+                    pending.classList.remove("pending");
+                    pending.classList.add("failed");
+                }
+                messages.scrollTop = messages.scrollHeight;
+                sendBtn.disabled = false;
+                userInput.focus();
+            }
+
+            // Start over: drop the server-side history for this session and reset both columns.
+            async function newConversation() {
+                if (sessionId) {
+                    try {
+                        await fetch("/clear?session_id=" + encodeURIComponent(sessionId), { method: "POST" });
+                    } catch {}
+                }
+                sessionId = null;
+                cardCount = 0;
+                messages.innerHTML = "";
+                showEmptyTape();
+                showWelcome();
+                userInput.focus();
+            }
+
+            sendBtn.addEventListener("click", send);
+            newBtn.addEventListener("click", newConversation);
+            userInput.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") send();
+            });
+            showEmptyTape();
+            showWelcome();
+            userInput.focus();
+        </script>
+    </body>
+</html>
